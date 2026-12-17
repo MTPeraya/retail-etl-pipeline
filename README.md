@@ -1,10 +1,3 @@
-Here’s a **clean, consistent, internship-ready retouch** of your README.
-I’ve **kept your content**, improved **clarity, accuracy, and flow**, and removed anything that could be risky in interviews (while still sounding strong and professional).
-
-You can **copy-paste this directly** into `README.md`.
-
----
-
 # 🛒 Retail Sales ETL Pipeline
 
 ## 🎯 Project Objective
@@ -64,15 +57,14 @@ In real-world systems, incoming data is often inconsistent and requires validati
 
 ### 2️⃣ Transform
 
-**Goal:** Clean, enrich, and standardize data
+**Goal:** Clean, validate, enrich, and standardize data
 
 Key operations:
 
-* Drop invalid records (e.g., missing `Order ID`)
-* Convert date strings to proper datetime format
-* Normalize column names for consistency
-* Calculate derived business metrics (e.g., `profit_margin`)
-* Add ingestion timestamp
+* Validate required IDs (`Row ID`, `Order ID`, `Product ID`, `Customer ID`), positive quantities (`Quantity > 0`), and parseable dates (`Order Date`, `Ship Date`)
+* Quarantine rejected rows to `data/quarantine/rejected_orders.csv` with a `rejection_reason` column and log counts per reason
+* Guard `Sales == 0` when calculating `profit_margin`
+* Normalize column names (including `row_id`) and add `ingested_at` timestamp
 * Select final analytics-ready schema
 
 **Why this matters:**
@@ -82,11 +74,10 @@ This stage enforces **data quality, consistency, and business logic**, which are
 
 ### 3️⃣ Load
 
-**Goal:** Persist clean data into analytics-ready storage
+**Goal:** Idempotently persist clean data into analytics-ready storage
 
-* Load transformed data into PostgreSQL
-* Use batch append strategy
-* Ensure schema compatibility between data and database
+* Enforce `row_id INT PRIMARY KEY`, `NOT NULL` on key/date fields, and `CHECK (quantity > 0)` in `sql/schema.sql`
+* Upsert batches into PostgreSQL via `INSERT ... ON CONFLICT (row_id) DO UPDATE` so re-running the pipeline updates existing rows in place without creating duplicates
 
 **Why this matters:**
 Databases act as the foundation for reporting, dashboards, and further analysis.
@@ -129,6 +120,38 @@ Once completed successfully, the pipeline logs:
 ```
 ETL completed successfully
 ```
+
+---
+
+## 📊 Observed Pipeline Metrics
+
+Measured on `data/Global_Superstore.csv` (Extract + Transform):
+
+| Metric | Value |
+| --- | --- |
+| Rows read | `51,290` |
+| Rows valid / ready to load | `51,290` |
+| Rows rejected by validation | `0` |
+| Extract + Transform runtime | `0.308s` |
+| Second-run idempotency | Row count unchanged; changed values update in place via `ON CONFLICT (row_id) DO UPDATE` (verified by `tests/test_integration_postgres.py` against PostgreSQL 15 in CI) |
+
+---
+
+## 🧪 Testing & CI
+
+Run the unit test suite locally:
+
+```bash
+pytest -v
+```
+
+To also run the PostgreSQL idempotency integration test locally, set `DATABASE_URL`:
+
+```bash
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres pytest -v
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `pytest -v` on every push and pull request with a PostgreSQL 15 service container.
 
 ---
 
